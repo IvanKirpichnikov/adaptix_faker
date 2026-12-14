@@ -1,20 +1,28 @@
 import builtins
 import datetime as dt
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from copy import copy
 from decimal import Decimal
 from random import Random
+from typing import Any, TypeVar
 from uuid import UUID
 
 from adaptix import Retort
-from adaptix.provider import Provider
+from adaptix.provider import Provider, create_loc_stack_checker
 
+from ._adaptix import LocStack, Pred, TypeHintLoc, ValueProvider
 from ._context import GenerationContext
 from ._generators import GENERATORS, Generator
 from ._locales import Locale, make_locale_selector
+from ._model import OMIT, FillDefaultsRequest, ModelProvider
+from ._providers import NAME_RULES, FakerRequest, Generate, ScalarProvider
+
+T = TypeVar("T")
 
 
 class FakerRetort(Retort):
+    recipe = [*NAME_RULES, ScalarProvider(), ModelProvider()]
+
     integer: Generator[int]
     float: Generator[builtins.float]
     boolean: Generator[bool]
@@ -50,14 +58,18 @@ class FakerRetort(Retort):
         *,
         seed: int | None = None,
         locale: Locale = "en_US",
+        fill_defaults: bool = True,
         recipe: Iterable[Provider] = (),
     ) -> None:
+        self._fill_defaults = fill_defaults
         self._random = Random(seed)
         self._select_locale = make_locale_selector(locale)
         super().__init__(recipe=recipe)
 
     def _calculate_derived(self) -> None:
         super()._calculate_derived()
+        self._data_cache: dict[Any, Generate] = {}
+        self._faker_cache: dict[Any, Callable[[], Any]] = {}
         # Retort.extend and Retort.replace shallow-copy before calculating derived state.
         self._random = copy(self._random)
         for name, function in GENERATORS.items():
@@ -66,3 +78,40 @@ class FakerRetort(Retort):
     def _new_context(self, seed: int | None = None) -> GenerationContext:
         random = self._random if seed is None else Random(seed)
         return GenerationContext(random, self._select_locale(random))
+
+    def _get_recipe_tail(self):
+        return (*super()._get_recipe_tail(), ValueProvider(FillDefaultsRequest, self._fill_defaults))
+
+    def _get_data_generator(self, tp: Any) -> Generate:
+        if tp not in self._data_cache:
+            self._data_cache[tp] = self._facade_provide(
+                FakerRequest(LocStack(TypeHintLoc(type=tp))),
+                error_message=f"Cannot generate input for type {tp!r}",
+            )
+        return self._data_cache[tp]
+
+    def fake_data(self, tp: Any, *, seed: int | None = None, overrides: Mapping[Pred, Any] | None = None) -> Any:
+        generate = self._get_data_generator(tp)
+        ctx = self._new_context(seed)
+        if overrides:
+            rules = [(create_loc_stack_checker(pred), value) for pred, value in overrides.items()]
+            mediator = self._create_mediator(FakerRequest(LocStack(TypeHintLoc(type=tp))))
+
+            def lookup(stack: LocStack) -> Any:
+                for checker, value in rules:
+                    if checker.check_loc_stack(mediator, stack):
+                        return value
+                return OMIT
+
+            ctx._override = lookup
+        return generate(ctx)
+
+    def fake(self, tp: type[T], *, seed: int | None = None, overrides: Mapping[Pred, Any] | None = None) -> T:
+        return self.get_loader(tp)(self.fake_data(tp, seed=seed, overrides=overrides))
+
+    def get_faker(self, tp: type[T]) -> Callable[[], T]:
+        if tp not in self._faker_cache:
+            generate = self._get_data_generator(tp)
+            load = self.get_loader(tp)
+            self._faker_cache[tp] = lambda: load(generate(self._new_context()))
+        return self._faker_cache[tp]

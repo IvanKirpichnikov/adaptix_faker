@@ -95,6 +95,16 @@ def test_recursive_optional():
 
 
 @dataclass
+class TaggedLink:
+    child: "Annotated[TaggedLink, 'tag'] | None"
+
+
+def test_tagged_recursion():
+    r = FakerRetort(recursion_probability=1, none_probability=1, max_depth=1)
+    assert r.fake(TaggedLink) == TaggedLink(TaggedLink(None))
+
+
+@dataclass
 class Branch:
     next: "Branch | int"
 
@@ -232,6 +242,28 @@ def test_literal_with_none():
     assert FakerRetort().fake(Literal[None]) is None
     r = FakerRetort(recipe=[weighted_choice(Literal[1, None], {1: 1})])
     assert r.fake(Literal[1, None]) == 1
+
+
+def test_merged_literals():
+    tp = Literal["a"] | Literal["b"]
+    assert FakerRetort().fake(tp) in ("a", "b")
+    assert FakerRetort(recipe=[weighted_choice(tp, {"b": 1})]).fake(tp) == "b"
+
+
+def test_optional_nullable_literal():
+    tp = Literal[1, 2, None] | None
+    assert FakerRetort(none_probability=0).fake(tp) in (1, 2)
+    assert FakerRetort(none_probability=1).fake(tp) is None
+    assert FakerRetort().fake(Literal[None] | None) is None
+
+
+def test_frozenset_keys():
+    tp = dict[frozenset[int], int]
+    r = FakerRetort(collection_size=(2, 2))
+    data = r.fake_data(tp, seed=4)
+    assert len(data) == 2
+    assert r.load(data, tp) == r.fake(tp, seed=4)
+    assert all(isinstance(key, frozenset) and len(key) == 2 for key in r.load(data, tp))
 
 
 def test_unhashable_key():

@@ -5,7 +5,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 from adaptix.provider import CannotProvide, Mediator
 
-from ._adaptix import GenericParamLoc, method_handler, try_normalize_type
+from ._adaptix import GenericParamLoc, method_handler, strip_tags, try_normalize_type
 from ._context import GenerationContext, GenerationError, RecursionLimit
 from ._providers import BaseFakerProvider, FakerRequest, Generate, _dumped
 from ._settings import NoneProbabilityRequest, SizeRequest, WeightsRequest
@@ -42,7 +42,8 @@ def _variant(mediator: Mediator, request: FakerRequest, args: tuple) -> Generate
         )
         for index, arg in enumerate(args)
     )
-    recursive = {i for i, arg in enumerate(args) if any(loc.type == arg for loc in request.loc_stack)}
+    ancestors = [strip_tags(try_normalize_type(loc.type)) for loc in request.loc_stack]
+    recursive = {i for i, arg in enumerate(args) if strip_tags(try_normalize_type(arg)) in ancestors}
     probability = mediator.mandatory_provide(NoneProbabilityRequest(request.loc_stack))
 
     def choose(ctx: GenerationContext, remaining: list[int]) -> int:
@@ -111,13 +112,17 @@ def _collection(mediator: Mediator, request: FakerRequest, origin: type, args: t
                     result[key] = elements[1](item)
                 return result
 
-            # Set members may still be unhashable model inputs until loading.
             values: list[Any] = []
             for i in range(count):
                 values.append(_distinct(ctx._for_item(i), generate, values, request.last_loc.type))
+            if origin is frozenset:
+                try:
+                    return frozenset(values)
+                except TypeError:
+                    pass  # Model inputs can still be dictionaries.
             return values
         except RecursionLimit:
-            return () if origin is tuple else {} if origin is dict else []
+            return origin() if origin in (tuple, dict, frozenset) else []
 
     return collect
 
@@ -141,8 +146,13 @@ class CompoundProvider(BaseFakerProvider):
         raw_origin: Any = get_origin(request.last_loc.type)
         if raw_origin is Literal:
             choices = get_args(request.last_loc.type)
+        elif origin is Literal:
+            choices = norm.args
+        elif origin is None:
+            choices = (None,)
         elif origin is Union:
-            return _variant(mediator, request, tuple(arg.source for arg in norm.args))
+            args = tuple(NoneType if arg.origin is None else arg.source for arg in norm.args)
+            return _variant(mediator, request, args)
         elif origin in (list, tuple, set, frozenset, dict):
             args = tuple(arg if arg is Ellipsis else arg.source for arg in norm.args)
             return _collection(mediator, request, origin, args)

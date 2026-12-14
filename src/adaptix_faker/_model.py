@@ -93,7 +93,11 @@ class ModelProvider(BaseFakerProvider):
         def compile_field(field_id: str) -> Generate:
             field = shape.fields_dict[field_id]
             child = FakerRequest(request.loc_stack.append_with(input_field_to_loc(field)))
-            generate = mediator.mandatory_provide(child) if fill or field.is_required else None
+            generate = None
+            if fill or field.is_required:
+                generate = mediator.mandatory_provide(
+                    child, lambda _: f"Cannot generate field {field_id!r} of type {field.type!r}"
+                )
             return _field(child, generate, field.is_required)
 
         generate_model = _compile_crown(root, compile_field)

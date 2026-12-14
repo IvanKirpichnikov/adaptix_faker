@@ -1,7 +1,8 @@
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Annotated, Any
+from pathlib import Path
+from typing import Annotated, Any, Final
 from uuid import UUID
 
 import pytest
@@ -44,6 +45,20 @@ def test_mapped_override():
     data = faker.fake_data(User, overrides={P[User].city.index: 7}, seed=1)
     assert data["address"]["index"] == 7
     assert faker.fake(User, seed=1).city.index != 7
+
+
+def test_override_without_generator():
+    @dataclass
+    class File:
+        path: Path
+
+    f = FakerRetort()
+    assert f.fake(File, overrides={P.path: "/tmp"}) == File(Path("/tmp"))
+    assert f.fake_data(File, overrides={P[File].path: "/other"}) == {"path": "/other"}
+    with pytest.raises(ProviderNotFoundError, match="field 'path'.*Path"):
+        f.fake(File)
+    with pytest.raises(ProviderNotFoundError, match="field 'path'.*Path"):
+        f.fake_data(File, overrides={P.name: "ignored"})
 
 
 def test_isolated_seed():
@@ -147,6 +162,17 @@ def test_scalars(tp):
 def test_any_and_annotated():
     assert isinstance(faker.fake(Any), str)
     assert faker.fake(Annotated[int, "id"], seed=1) == faker.fake(int, seed=1)
+
+
+@pytest.mark.parametrize("tagged", [Final[int], InitVar[int]])
+def test_tagged_field(tagged):
+    @dataclass
+    class Item:
+        value: tagged
+
+    data = faker.fake_data(Item, seed=1)
+    assert data == {"value": faker.fake(int, seed=1)}
+    assert faker.fake(Item, seed=1) == Item(**data)
 
 
 def test_cache():

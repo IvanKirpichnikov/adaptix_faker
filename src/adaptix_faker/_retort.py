@@ -7,7 +7,7 @@ from random import Random
 from typing import Any, TypeVar
 from uuid import UUID
 
-from adaptix import Retort
+from adaptix import P, ProviderNotFoundError, Retort
 from adaptix.provider import Provider, create_loc_stack_checker
 
 from ._adaptix import LocStack, Pred, TypeHintLoc, ValueProvider
@@ -15,7 +15,7 @@ from ._context import GenerationContext
 from ._generators import GENERATORS, Generator
 from ._locales import Locale, make_locale_selector
 from ._model import OMIT, FillDefaultsRequest, ModelProvider
-from ._providers import NAME_RULES, FakerRequest, Generate, ScalarProvider
+from ._providers import NAME_RULES, FakerRequest, Generate, ScalarProvider, fake_provider
 from ._settings import (
     NoneProbabilityRequest,
     RecursionRequest,
@@ -28,6 +28,10 @@ from ._settings import (
 from ._types import CompoundProvider
 
 T = TypeVar("T")
+
+
+def _constant(value: Any) -> Generate:
+    return lambda ctx: value
 
 
 class FakerRetort(Retort):
@@ -116,19 +120,29 @@ class FakerRetort(Retort):
         return self._data_cache[tp]
 
     def fake_data(self, tp: Any, *, seed: int | None = None, overrides: Mapping[Pred, Any] | None = None) -> Any:
-        generate = self._get_data_generator(tp)
+        if not overrides:
+            return self._get_data_generator(tp)(self._new_context(seed))
+
+        rules = [(create_loc_stack_checker(pred), value) for pred, value in overrides.items()]
+        try:
+            generate = self._get_data_generator(tp)
+        except ProviderNotFoundError:
+            # A field may have a loader but no generator. Retry with field-only
+            # providers in an isolated recipe so no overrides enter our caches.
+            generate = self.extend(
+                recipe=[fake_provider(P[".*"] & checker)(_constant(value)) for checker, value in rules]
+            )._get_data_generator(tp)
+
+        mediator = self._create_mediator(FakerRequest(LocStack(TypeHintLoc(type=tp))))
+
+        def lookup(stack: LocStack) -> Any:
+            for checker, value in rules:
+                if checker.check_loc_stack(mediator, stack):
+                    return value
+            return OMIT
+
         ctx = self._new_context(seed)
-        if overrides:
-            rules = [(create_loc_stack_checker(pred), value) for pred, value in overrides.items()]
-            mediator = self._create_mediator(FakerRequest(LocStack(TypeHintLoc(type=tp))))
-
-            def lookup(stack: LocStack) -> Any:
-                for checker, value in rules:
-                    if checker.check_loc_stack(mediator, stack):
-                        return value
-                return OMIT
-
-            ctx._override = lookup
+        ctx._override = lookup
         return generate(ctx)
 
     def fake(self, tp: type[T], *, seed: int | None = None, overrides: Mapping[Pred, Any] | None = None) -> T:

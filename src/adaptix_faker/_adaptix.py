@@ -18,6 +18,7 @@ from adaptix._internal.provider.location import GenericParamLoc, TypeHintLoc
 from adaptix._internal.provider.methods_provider import method_handler
 from adaptix._internal.provider.shape_provider import InputShapeRequest, provide_generic_resolved_shape
 from adaptix._internal.provider.value_provider import ValueProvider
+from adaptix._internal.type_tools import strip_tags
 from adaptix.provider import Mediator
 
 __all__ = [
@@ -38,6 +39,7 @@ __all__ = [
     "input_field_to_loc",
     "method_handler",
     "model_input",
+    "strip_tags",
 ]
 
 

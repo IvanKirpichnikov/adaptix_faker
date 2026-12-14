@@ -3,13 +3,22 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import NoneType
-from typing import Annotated, Any, Union, get_args, get_origin
+from typing import Any, Union
 from uuid import UUID
 
 from adaptix import P, bound
 from adaptix.provider import CannotProvide, Mediator, Provider
 
-from ._adaptix import DumperRequest, LocatedRequest, LocatedRequestMethodsProvider, Pred, ValueProvider, method_handler
+from ._adaptix import (
+    DumperRequest,
+    LocatedRequest,
+    LocatedRequestMethodsProvider,
+    Pred,
+    ValueProvider,
+    method_handler,
+    strip_tags,
+    try_normalize_type,
+)
 from ._context import GenerationContext
 from ._generators import GENERATORS, Generator
 
@@ -73,9 +82,9 @@ class ScalarProvider(BaseFakerProvider):
     @method_handler
     def provide(self, mediator: Mediator, request: FakerRequest) -> Generate:
         tp = request.last_loc.type
-        origin: Any = get_origin(tp)
-        if origin is Annotated:
-            base = get_args(tp)[0]
+        norm = try_normalize_type(tp)
+        base = strip_tags(norm).source
+        if base != tp:
             return mediator.mandatory_provide(request.with_loc_stack(request.loc_stack.replace_last_type(base)))
         if tp is None or tp is NoneType:
             return lambda ctx: None

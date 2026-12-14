@@ -1,11 +1,12 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from adaptix import bound
 from adaptix.provider import Mediator, Provider
 
 from ._adaptix import (
+    GenericParamLoc,
     InpCrown,
     InpDictCrown,
     InpFieldCrown,
@@ -17,8 +18,9 @@ from ._adaptix import (
     method_handler,
     model_input,
 )
-from ._context import GenerationContext
+from ._context import GenerationContext, RecursionLimit
 from ._providers import BaseFakerProvider, FakerRequest, Generate
+from ._settings import RecursionRequest
 
 OMIT = object()
 
@@ -38,20 +40,59 @@ def _field(request: FakerRequest, generate: Generate | None) -> Generate:
             value = ctx._override(request.loc_stack)
             if value is not OMIT:
                 return value
-        return OMIT if generate is None else generate(ctx)
+        try:
+            return OMIT if generate is None else generate(ctx)
+        except RecursionLimit:
+            if request.last_loc.is_required:
+                raise
+            return OMIT
 
     return generate_field
 
 
 class ModelProvider(BaseFakerProvider):
+    def __init__(self, resolve: Callable[[FakerRequest], Generate], recursion: tuple[int, float]):
+        self._resolve = resolve
+        self._recursion = recursion
+
+    def _defer(self, mediator: Mediator, request: FakerRequest, depth: int) -> Generate:
+        stack = request.loc_stack
+        while True:
+            setting = mediator.mandatory_provide(RecursionRequest(stack))
+            if setting is not None or not isinstance(stack.last, GenericParamLoc):
+                break
+            stack = stack.reversed_slice(1)
+        max_depth, probability = setting or self._recursion
+        generate: Generate | None = None
+        decision = object()
+
+        def recurse(ctx: GenerationContext) -> Any:
+            nonlocal generate
+            # Repeated items on the same field share a single continuation decision.
+            if depth > max_depth or not (
+                request._weighted or ctx.get_or_create(decision, lambda c: c.random.random() < probability)
+            ):
+                path = ".".join(loc.field_id for loc in request.loc_stack if hasattr(loc, "field_id"))
+                raise RecursionLimit(f"Cannot terminate {request.last_loc.type!r} at {path}")
+            if generate is None:
+                # Resolve this exact path once using a new mediator, only if reached.
+                generate = self._resolve(replace(request, _expand=True))
+            return generate(ctx)
+
+        return recurse
+
     @method_handler
     def provide(self, mediator: Mediator, request: FakerRequest) -> Generate:
+        depth = sum(loc.type == request.last_loc.type for loc in request.loc_stack) - 1
+        if depth and not request._expand:
+            return self._defer(mediator, request, depth)
+
         shape, root = model_input(mediator, request.loc_stack)
         fill = mediator.mandatory_provide(FillDefaultsRequest(request.loc_stack))
 
         def compile_field(field_id: str) -> Generate:
             field = shape.fields_dict[field_id]
-            child = request.append_loc(input_field_to_loc(field))
+            child = FakerRequest(request.loc_stack.append_with(input_field_to_loc(field)))
             generate = mediator.mandatory_provide(child) if fill or field.is_required else None
             return _field(child, generate)
 

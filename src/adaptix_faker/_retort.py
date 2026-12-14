@@ -16,12 +16,22 @@ from ._generators import GENERATORS, Generator
 from ._locales import Locale, make_locale_selector
 from ._model import OMIT, FillDefaultsRequest, ModelProvider
 from ._providers import NAME_RULES, FakerRequest, Generate, ScalarProvider
+from ._settings import (
+    NoneProbabilityRequest,
+    RecursionRequest,
+    SizeRequest,
+    WeightsRequest,
+    check_probability,
+    check_recursion,
+    check_size,
+)
+from ._types import CompoundProvider
 
 T = TypeVar("T")
 
 
 class FakerRetort(Retort):
-    recipe = [*NAME_RULES, ScalarProvider(), ModelProvider()]
+    recipe = [*NAME_RULES, ScalarProvider(), CompoundProvider()]
 
     integer: Generator[int]
     float: Generator[builtins.float]
@@ -59,9 +69,16 @@ class FakerRetort(Retort):
         seed: int | None = None,
         locale: Locale = "en_US",
         fill_defaults: bool = True,
+        collection_size: tuple[int, int] = (1, 5),
+        none_probability: float = 0.2,
+        max_depth: int = 5,
+        recursion_probability: float = 0.3,
         recipe: Iterable[Provider] = (),
     ) -> None:
         self._fill_defaults = fill_defaults
+        self._size = check_size(collection_size)
+        self._none_probability = check_probability(none_probability)
+        self._recursion = check_recursion(max_depth, recursion_probability)
         self._random = Random(seed)
         self._select_locale = make_locale_selector(locale)
         super().__init__(recipe=recipe)
@@ -77,17 +94,25 @@ class FakerRetort(Retort):
 
     def _new_context(self, seed: int | None = None) -> GenerationContext:
         random = self._random if seed is None else Random(seed)
-        return GenerationContext(random, self._select_locale(random))
+        return GenerationContext(random, self._select_locale(random), _select_locale=self._select_locale)
 
     def _get_recipe_tail(self):
-        return (*super()._get_recipe_tail(), ValueProvider(FillDefaultsRequest, self._fill_defaults))
+        return (
+            *super()._get_recipe_tail(),
+            ValueProvider(FillDefaultsRequest, self._fill_defaults),
+            ValueProvider(SizeRequest, self._size),
+            ValueProvider(NoneProbabilityRequest, self._none_probability),
+            ValueProvider(WeightsRequest, None),
+            ValueProvider(RecursionRequest, None),
+            ModelProvider(self._resolve, self._recursion),
+        )
+
+    def _resolve(self, request: FakerRequest) -> Generate:
+        return self._facade_provide(request, error_message=f"Cannot generate input for type {request.last_loc.type!r}")
 
     def _get_data_generator(self, tp: Any) -> Generate:
         if tp not in self._data_cache:
-            self._data_cache[tp] = self._facade_provide(
-                FakerRequest(LocStack(TypeHintLoc(type=tp))),
-                error_message=f"Cannot generate input for type {tp!r}",
-            )
+            self._data_cache[tp] = self._resolve(FakerRequest(LocStack(TypeHintLoc(type=tp))))
         return self._data_cache[tp]
 
     def fake_data(self, tp: Any, *, seed: int | None = None, overrides: Mapping[Pred, Any] | None = None) -> Any:

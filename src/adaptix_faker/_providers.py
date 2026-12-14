@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import NoneType
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 from uuid import UUID
 
 from adaptix import P, bound
@@ -19,6 +19,9 @@ Generate = Callable[[GenerationContext], Any]
 @dataclass(frozen=True)
 class FakerRequest(LocatedRequest[Generate]):
     """Resolve a function that creates loader input at this location."""
+
+    _weighted: bool = False
+    _expand: bool = False
 
 
 class BaseFakerProvider(LocatedRequestMethodsProvider):
@@ -80,12 +83,17 @@ class ScalarProvider(BaseFakerProvider):
         return _dumped(mediator, request, GENERATORS[_SCALARS[tp]])
 
 
+def _named(name: str, tp: type):
+    # A union branch occupies its own GenericParamLoc after the named field.
+    return (P[name] & P[tp]) | (P[name][tp] & P[Union][tp])
+
+
 NAME_RULES = [
-    bound(P[name] & P[str], _TypedProvider(generate))
+    bound(_named(name, str), _TypedProvider(generate))
     for name, generate in GENERATORS.items()
     if name not in _SCALARS.values() and name != "date_of_birth"
 ]
-NAME_RULES.append(bound(P.date_of_birth & P[date], _TypedProvider(GENERATORS["date_of_birth"])))
+NAME_RULES.append(bound(_named("date_of_birth", date), _TypedProvider(GENERATORS["date_of_birth"])))
 NAME_RULES.extend(
-    bound(P[rf".+_{name}"] & P[str], _TypedProvider(GENERATORS[name])) for name in ("email", "first_name", "last_name")
+    bound(_named(rf".+_{name}", str), _TypedProvider(GENERATORS[name])) for name in ("email", "first_name", "last_name")
 )

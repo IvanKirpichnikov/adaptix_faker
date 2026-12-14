@@ -7,10 +7,10 @@
 
 ## Установка
 
-Из корня репозитория в окружении Python 3.10+ выполните
+Из корня репозитория библиотеки в окружении Python 3.10+ выполните
 
 ```sh
-python -m pip install ./faker
+python -m pip install .
 ```
 
 Пакет использует внутренние интерфейсы Adaptix, поэтому версия закреплена
@@ -202,6 +202,6 @@ assert 1 <= result.id <= 99
 Чтобы проверить все интеграции, из корня репозитория выполните
 
 ```sh
-python -m pip install './faker[test]'
-python -m pytest faker/tests -q
+python -m pip install '.[test]'
+python -m pytest -q
 ```

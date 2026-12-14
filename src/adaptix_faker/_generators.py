@@ -152,7 +152,7 @@ def generate_city(ctx: GenerationContext) -> str:
 
 
 def generate_country(ctx: GenerationContext) -> str:
-    return LOCALES[ctx.locale].country
+    return _place(ctx).country
 
 
 def generate_street(ctx: GenerationContext) -> str:
@@ -174,7 +174,7 @@ def _format_address(ctx: GenerationContext) -> str:
         street=place.street,
         city=place.city,
         postcode=place.postcode,
-        country=generate_country(ctx),
+        country=place.country,
     )
 
 

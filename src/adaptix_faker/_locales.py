@@ -17,6 +17,7 @@ class Person:
 
 @dataclass(frozen=True)
 class Place:
+    country: str
     city: str
     street: str
     postcode: str
@@ -24,7 +25,6 @@ class Place:
 
 @dataclass(frozen=True)
 class LocaleData:
-    country: str
     people: tuple[Person, ...]
     places: tuple[Place, ...]
     words: tuple[str, ...]
@@ -33,7 +33,6 @@ class LocaleData:
 
 LOCALES = {
     "en_US": LocaleData(
-        country="United States",
         people=(
             Person("Alice", "Morgan", "alice.morgan"),
             Person("James", "Reed", "james.reed"),
@@ -45,18 +44,17 @@ LOCALES = {
             Person("Lucas", "Rivera", "lucas.rivera"),
         ),
         places=(
-            Place("Boston", "Beacon Street", "02108"),
-            Place("Chicago", "State Street", "60602"),
-            Place("New York", "Broadway", "10007"),
-            Place("Seattle", "Pine Street", "98101"),
-            Place("San Francisco", "Market Street", "94103"),
-            Place("Portland", "Burnside Street", "97209"),
+            Place("United States", "Boston", "Beacon Street", "02108"),
+            Place("United States", "Chicago", "State Street", "60602"),
+            Place("United States", "New York", "Broadway", "10007"),
+            Place("United States", "Seattle", "Pine Street", "98101"),
+            Place("United States", "San Francisco", "Market Street", "94103"),
+            Place("United States", "Portland", "Burnside Street", "97209"),
         ),
         words=("garden", "harbor", "morning", "bridge", "forest", "river", "winter", "trail", "market", "meadow"),
         address_format="{house_number} {street}, {city} {postcode}, {country}",
     ),
     "ru_RU": LocaleData(
-        country="Россия",
         people=(
             Person("Анна", "Волкова", "anna.volkova"),
             Person("Михаил", "Соколов", "mikhail.sokolov"),
@@ -68,12 +66,12 @@ LOCALES = {
             Person("Дмитрий", "Васильев", "dmitrii.vasiliev"),
         ),
         places=(
-            Place("Москва", "Тверская улица", "125009"),
-            Place("Санкт-Петербург", "Невский проспект", "191186"),
-            Place("Казань", "улица Баумана", "420111"),
-            Place("Владивосток", "Светланская улица", "690091"),
-            Place("Екатеринбург", "проспект Ленина", "620014"),
-            Place("Нижний Новгород", "Большая Покровская улица", "603000"),
+            Place("Россия", "Москва", "Тверская улица", "125009"),
+            Place("Россия", "Санкт-Петербург", "Невский проспект", "191186"),
+            Place("Россия", "Казань", "улица Баумана", "420111"),
+            Place("Россия", "Владивосток", "Светланская улица", "690091"),
+            Place("Россия", "Екатеринбург", "проспект Ленина", "620014"),
+            Place("Россия", "Нижний Новгород", "Большая Покровская улица", "603000"),
         ),
         words=("сад", "пристань", "утро", "мост", "лес", "река", "зима", "тропа", "рынок", "луг"),
         address_format="{postcode}, {country}, {city}, {street}, {house_number}",

@@ -34,7 +34,7 @@ def fill_defaults(pred: Pred, enabled: bool) -> Provider:
     return bound(pred, ValueProvider(FillDefaultsRequest, enabled))
 
 
-def _field(request: FakerRequest, generate: Generate | None) -> Generate:
+def _field(request: FakerRequest, generate: Generate | None, is_required: bool) -> Generate:
     def generate_field(ctx: GenerationContext) -> Any:
         if ctx._override is not None:
             value = ctx._override(request.loc_stack)
@@ -43,7 +43,7 @@ def _field(request: FakerRequest, generate: Generate | None) -> Generate:
         try:
             return OMIT if generate is None else generate(ctx)
         except RecursionLimit:
-            if request.last_loc.is_required:
+            if is_required:
                 raise
             return OMIT
 
@@ -94,7 +94,7 @@ class ModelProvider(BaseFakerProvider):
             field = shape.fields_dict[field_id]
             child = FakerRequest(request.loc_stack.append_with(input_field_to_loc(field)))
             generate = mediator.mandatory_provide(child) if fill or field.is_required else None
-            return _field(child, generate)
+            return _field(child, generate, field.is_required)
 
         generate_model = _compile_crown(root, compile_field)
         return lambda ctx: generate_model(ctx._for_model())

@@ -73,7 +73,8 @@ class ScalarProvider(BaseFakerProvider):
     @method_handler
     def provide(self, mediator: Mediator, request: FakerRequest) -> Generate:
         tp = request.last_loc.type
-        if get_origin(tp) is Annotated:
+        origin: Any = get_origin(tp)
+        if origin is Annotated:
             base = get_args(tp)[0]
             return mediator.mandatory_provide(request.with_loc_stack(request.loc_stack.replace_last_type(base)))
         if tp is None or tp is NoneType:

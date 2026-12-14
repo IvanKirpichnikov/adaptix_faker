@@ -6,8 +6,12 @@ build-backend = "uv_build"
 name = "adaptix-faker"
 version = "0.1.0"
 description = "Generate test data with Adaptix"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["adaptix==3.0.0b12"]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "attrs>=21.3", "msgspec>=0.14", "pydantic>=2.1", "sqlalchemy>=2"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

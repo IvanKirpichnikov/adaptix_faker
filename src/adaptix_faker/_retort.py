@@ -70,9 +70,9 @@ class FakerRetort(Retort):
         locale: Locale = "en_US",
         fill_defaults: bool = True,
         collection_size: tuple[int, int] = (1, 5),
-        none_probability: float = 0.2,
+        none_probability: builtins.float = 0.2,
         max_depth: int = 5,
-        recursion_probability: float = 0.3,
+        recursion_probability: builtins.float = 0.3,
         recipe: Iterable[Provider] = (),
     ) -> None:
         self._fill_defaults = fill_defaults

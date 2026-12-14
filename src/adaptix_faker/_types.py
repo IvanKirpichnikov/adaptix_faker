@@ -138,7 +138,8 @@ class CompoundProvider(BaseFakerProvider):
         norm = try_normalize_type(request.last_loc.type)
         origin = norm.origin
         # Normalization rewrites Literal[None, ...] as a union, losing the literal weight keys.
-        if get_origin(request.last_loc.type) is Literal:
+        raw_origin: Any = get_origin(request.last_loc.type)
+        if raw_origin is Literal:
             choices = get_args(request.last_loc.type)
         elif origin is Union:
             return _variant(mediator, request, tuple(arg.source for arg in norm.args))

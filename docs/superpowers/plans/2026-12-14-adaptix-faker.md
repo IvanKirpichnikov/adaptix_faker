@@ -34,7 +34,7 @@
 
 **Interfaces:** `GenerationContext.get_or_create(key, factory) -> T`, `Generator[T].configure(**kwargs) -> Generator[T]`, `batch(n: int) -> list[T]`, `unique() -> T`. Use a catalog of context functions shared with field providers.
 
-- [ ] Write tests including these cases and run the file to confirm the missing package.
+- [x] Write tests including these cases and run the file to confirm the missing package.
 
 ```python
 def test_configure_and_unique():
@@ -46,9 +46,9 @@ def test_configure_and_unique():
     assert faker.integer(min=2, max=2) == 2
 ```
 
-- [ ] Implement locale selection, per-object memoization, localized person and place records, all named functions in the design, bounded retries and isolated settings. Expose them on `FakerRetort(*, seed=None, locale="en_US", recipe=())`.
-- [ ] Verify both locales, empty batches, invalid weights and identical sequences from two equal seeds. Run the file and expect all cases to pass.
-- [ ] Commit this unit by path with `git add -- faker && git commit -m "Add localized test value generators" -- faker`.
+- [x] Implement locale selection, per-object memoization, localized person and place records, all named functions in the design, bounded retries and isolated settings. Expose them on `FakerRetort(*, seed=None, locale="en_US", recipe=())`.
+- [x] Verify both locales, empty batches, invalid weights and identical sequences from two equal seeds. Run the file and expect all cases to pass.
+- [x] Commit this unit by path with `git add -- faker && git commit -m "Add localized test value generators" -- faker`.
 
 ### Task 2. Retort, recipes and model input
 
@@ -56,7 +56,7 @@ def test_configure_and_unique():
 
 **Interfaces:** Consume context functions from Task 1. Add `FakerRetort.fake_data(tp, *, seed=None, overrides=None) -> Any`, `fake(tp, *, seed=None, overrides=None) -> T`, `get_faker(tp) -> Callable[[], T]`, `fake_provider(pred)`, `fake(pred, generator)` and the class API from the design.
 
-- [ ] Write the nested model and recipe tests. Run them before adding the provider API and expect the import to fail.
+- [x] Write the nested model and recipe tests. Run them before adding the provider API and expect the import to fail.
 
 ```python
 def test_mapped_override():
@@ -64,15 +64,16 @@ def test_mapped_override():
     assert data["address"]["index"] == 7
     assert faker.fake(User, seed=1).city.index != 7
 
+
 def test_isolated_seed():
     a, b = FakerRetort(seed=42), FakerRetort(seed=42)
     assert a.fake(User, seed=1) == a.fake(User, seed=1)
     assert a.fake(User) == b.fake(User)
 ```
 
-- [ ] Resolve `FakerRequest` with Adaptix. Implement scalar generation, exact and regex predicates, input shape and crown traversal, default strategy, recipe precedence and scoped overrides. Cache the resulting callables.
-- [ ] Test bool `name`, nested `city`, loaders, aliases, lists, skipped fields, default factories, context coherence, class providers and 1,000 repeated calls. Run both files and expect green.
-- [ ] Commit with `git add -- faker && git commit -m "Generate mapped model input through Adaptix recipes" -- faker`.
+- [x] Resolve `FakerRequest` with Adaptix. Implement scalar generation, exact and regex predicates, input shape and crown traversal, default strategy, recipe precedence and scoped overrides. Cache the resulting callables.
+- [x] Test bool `name`, nested `city`, loaders, aliases, lists, skipped fields, default factories, context coherence, class providers and 1,000 repeated calls. Run both files and expect green.
+- [x] Commit with `git add -- faker && git commit -m "Generate mapped model input through Adaptix recipes" -- faker`.
 
 ### Task 3. Compound types and recursion
 
@@ -80,7 +81,7 @@ def test_isolated_seed():
 
 **Interfaces:** Add request handlers for collection elements and variants. Add recipe helpers `collection_size(pred, *, min, max)`, `weighted_choice(pred, weights)`, `none_probability(pred, p)`, `fill_defaults(pred, enabled)`, `recursion(pred, *, max_depth, probability)`.
 
-- [ ] Write type and recursion tests. Run them and verify missing compound behavior.
+- [x] Write type and recursion tests. Run them and verify missing compound behavior.
 
 ```python
 def test_bound():
@@ -89,14 +90,15 @@ def test_bound():
     pair = r.fake(Pair)
     assert pair.left is not pair.right
 
+
 def test_ambiguous():
     r = FakerRetort(recipe=[weighted_choice(A | B, {B: 1})])
     assert isinstance(r.fake(A | B), A)
 ```
 
-- [ ] Implement the type table in the design, validated sizes and weights, optional values and recursive paths. Preserve field paths when applying descendant rules. Bound retries and raise `GenerationError` on impossible shapes.
-- [ ] Verify recursion at both probability extremes, impossible cycles, duplicate keys, siblings, generic types, overlapping union input, seeded list items and local settings. Run the full suite and expect green.
-- [ ] Commit with `git add -- faker && git commit -m "Generate containers, variants and bounded recursive models" -- faker`.
+- [x] Implement the type table in the design, validated sizes and weights, optional values and recursive paths. Preserve field paths when applying descendant rules. Bound retries and raise `GenerationError` on impossible shapes.
+- [x] Verify recursion at both probability extremes, impossible cycles, duplicate keys, siblings, generic types, overlapping union input, seeded list items and local settings. Run the full suite and expect green.
+- [x] Commit with `git add -- faker && git commit -m "Generate containers, variants and bounded recursive models" -- faker`.
 
 ### Task 4. Model integrations and installed examples
 
@@ -104,7 +106,7 @@ def test_ambiguous():
 
 **Interfaces:** Exercise public imports, including the example from the spec, without private consumer imports.
 
-- [ ] Add smoke tests for the eight model families, test the README example and run before writing README.
+- [x] Add smoke tests for the eight model families, test the README example and run before writing README.
 
 ```python
 def test_integration(model):
@@ -113,6 +115,6 @@ def test_integration(model):
     assert isinstance(r.fake(model).id, int)
 ```
 
-- [ ] Use key access for TypedDict. Add optional test dependencies, document the API, raw formats, defaults, limits and provider extension.
-- [ ] Run the complete suite and `ruff check faker`. Build with `uv build faker --out-dir /tmp/adaptix-faker-dist` and verify the README example outside the source tree against the installed wheel.
-- [ ] Commit with `git add -- faker && git commit -m "Verify model integrations and document Adaptix Faker" -- faker`.
+- [x] Use key access for TypedDict. Add optional test dependencies, document the API, raw formats, defaults, limits and provider extension.
+- [x] Run the complete suite and `ruff check faker`. Build with `uv build faker --out-dir /tmp/adaptix-faker-dist` and verify the README example outside the source tree against the installed wheel.
+- [x] Commit with `git add -- faker && git commit -m "Verify model integrations and document Adaptix Faker" -- faker`.

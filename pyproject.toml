@@ -1,0 +1,25 @@
+[build-system]
+requires = ["uv_build == 0.8.22"]
+build-backend = "uv_build"
+
+[project]
+name = "adaptix-faker"
+version = "0.1.0"
+description = "Generate test data with Adaptix"
+requires-python = ">=3.10"
+dependencies = ["adaptix==3.0.0b12"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["adaptix_faker"]
+known-third-party = ["adaptix"]

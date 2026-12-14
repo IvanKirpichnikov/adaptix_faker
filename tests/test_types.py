@@ -269,3 +269,58 @@ def test_weighted_optional():
     assert r.fake(str | None) is None
     r = FakerRetort(none_probability=1, recipe=[weighted_choice(str | None, {str: 1})])
     assert isinstance(r.fake(str | None), str)
+
+
+def test_optional_collection_size():
+    @dataclass
+    class Item:
+        tags: list[int] | None
+
+    r = FakerRetort(
+        none_probability=0,
+        collection_size=(0, 0),
+        recipe=[collection_size(P.tags, min=2, max=2)],
+    )
+    assert len(r.fake(Item).tags) == 2
+    branch = r.extend(recipe=[collection_size(P.tags[list], min=1, max=1)])
+    assert len(branch.fake(Item).tags) == 1
+
+
+@dataclass
+class Nested:
+    children: "list[Nested] | None"
+
+
+def test_weighted_collection_recursion():
+    r = FakerRetort(
+        recursion_probability=0,
+        collection_size=(1, 1),
+        recipe=[weighted_choice(P.children, {list[Nested]: 1})],
+    )
+    assert r.fake_data(Nested) == {"children": []}
+
+
+@dataclass
+class Variant:
+    child: "Variant | int | str"
+
+
+def test_weighted_recursive_fallback():
+    r = FakerRetort(max_depth=0, recipe=[weighted_choice(P.child, {Variant: 1, int: 1})])
+    assert isinstance(r.fake_data(Variant, seed=8)["child"], int)
+    assert all(isinstance(r.fake(Variant, seed=seed).child, int) for seed in range(20))
+
+
+@dataclass
+class Option:
+    child: "Option | int | None"
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_recursive_fallback_none_probability(weighted):
+    recipe = [weighted_choice(P.child, {Option: 1})] if weighted else []
+    never = FakerRetort(max_depth=0, none_probability=0, recipe=recipe)
+    always = FakerRetort(max_depth=0, none_probability=1, recipe=recipe)
+    for seed in range(10):
+        assert isinstance(never.fake(Option, seed=seed).child, int)
+        assert always.fake(Option, seed=seed).child is None

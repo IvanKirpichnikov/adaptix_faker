@@ -1,5 +1,4 @@
 from collections.abc import Container
-from dataclasses import replace
 from enum import Enum
 from types import NoneType
 from typing import Any, Literal, Union, get_args, get_origin
@@ -34,36 +33,41 @@ def _weights(mediator: Mediator, request: FakerRequest, choices: tuple) -> tuple
 
 def _variant(mediator: Mediator, request: FakerRequest, args: tuple) -> Generate:
     weights = _weights(mediator, request, args)
-    if weights is not None:
-        request = replace(request, _weighted=True)
     branches = tuple(
-        mediator.mandatory_provide(request.append_loc(GenericParamLoc(type=arg, generic_pos=index)))
+        mediator.mandatory_provide(
+            FakerRequest(
+                request.loc_stack.append_with(GenericParamLoc(type=arg, generic_pos=index)),
+                _weighted=weights is not None and weights[index] > 0,
+            )
+        )
         for index, arg in enumerate(args)
     )
-    recursive = [i for i, arg in enumerate(args) if any(loc.type == arg for loc in request.loc_stack)]
-    indices = list(range(len(args)))
-    non_null = [i for i in indices if args[i] is not NoneType]
+    recursive = {i for i, arg in enumerate(args) if any(loc.type == arg for loc in request.loc_stack)}
     probability = mediator.mandatory_provide(NoneProbabilityRequest(request.loc_stack))
 
-    def variant(ctx: GenerationContext) -> Any:
+    def choose(ctx: GenerationContext, remaining: list[int]) -> int:
         if weights is not None:
-            index = ctx.random.choices(indices, weights)[0]
-        elif recursive:
+            available = [weights[i] for i in remaining]
+            if any(available):
+                return ctx.random.choices(remaining, available)[0]
+        if repeated := [i for i in remaining if i in recursive]:
             # The deferred model makes the continuation decision, even for Node | None.
-            index = ctx.random.choice(recursive)
-        elif NoneType in args and ctx.random.random() < probability:
-            index = args.index(NoneType)
-        else:
-            index = ctx.random.choice(non_null)
-        remaining = indices.copy()
+            return ctx.random.choice(repeated)
+        non_null = [i for i in remaining if args[i] is not NoneType]
+        if len(non_null) < len(remaining) and (not non_null or ctx.random.random() < probability):
+            return args.index(NoneType)
+        return ctx.random.choice(non_null)
+
+    def variant(ctx: GenerationContext) -> Any:
+        remaining = list(range(len(args)))
         while True:
+            index = choose(ctx, remaining)
             try:
                 return branches[index](ctx)
             except RecursionLimit:
                 remaining.remove(index)
                 if not remaining:
                     raise
-                index = ctx.random.choice(remaining)
 
     return variant
 
@@ -81,7 +85,9 @@ def _distinct(ctx: GenerationContext, generate: Generate, seen: Container, tp: A
 
 def _collection(mediator: Mediator, request: FakerRequest, origin: type, args: tuple) -> Generate:
     elements = [
-        mediator.mandatory_provide(request.append_loc(GenericParamLoc(type=arg, generic_pos=index)))
+        mediator.mandatory_provide(
+            FakerRequest(request.loc_stack.append_with(GenericParamLoc(type=arg, generic_pos=index)))
+        )
         for index, arg in enumerate(args)
         if arg is not Ellipsis
     ]
@@ -117,6 +123,16 @@ def _collection(mediator: Mediator, request: FakerRequest, origin: type, args: t
 
 
 class CompoundProvider(BaseFakerProvider):
+    @method_handler
+    def union_size(self, mediator: Mediator, request: SizeRequest) -> tuple[int, int]:
+        # A rule targeting the branch has already had priority over the enclosing field.
+        if (
+            isinstance(request.last_loc, GenericParamLoc)
+            and try_normalize_type(request.loc_stack[-2].type).origin is Union
+        ):
+            return mediator.mandatory_provide(SizeRequest(request.loc_stack.reversed_slice(1)))
+        raise CannotProvide
+
     @method_handler
     def provide(self, mediator: Mediator, request: FakerRequest) -> Generate:
         norm = try_normalize_type(request.last_loc.type)
